@@ -7,6 +7,7 @@
   "scripts": {
     "sync": "node tools/sync-core.mjs",
     "check": "node tools/sync-core.mjs --check",
+    "icon": "node tools/make-icon.mjs",
     "test": "node --test yunhai-universal/test/core.test.mjs",
     "test:plugin": "claude plugin test ./yunhai",
     "test:all": "npm run check && npm run test && npm run test:plugin"
