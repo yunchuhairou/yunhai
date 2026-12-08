@@ -262,16 +262,10 @@ export const register: Register = on => {
       }
       await saveConfig($, nextCfg)
       return {
-        result: {},
-        content: [
-          {
-            type: 'text',
-            text:
-              `阈值已更新：soft ${k(nextCfg.soft)} / hard ${k(nextCfg.hard)} / ` +
-              `每轮后 ${k(nextCfg.postTurn)} / 热层 ${nextCfg.hotTurns} 轮 / 冷层 ${nextCfg.coldAfter} 轮起 / ` +
-              `auto ${nextCfg.auto ? '开' : '关'}`,
-          },
-        ],
+        result:
+          `阈值已更新：soft ${k(nextCfg.soft)} / hard ${k(nextCfg.hard)} / ` +
+          `每轮后 ${k(nextCfg.postTurn)} / 热层 ${nextCfg.hotTurns} 轮 / 冷层 ${nextCfg.coldAfter} 轮起 / ` +
+          `auto ${nextCfg.auto ? '开' : '关'}`,
       }
     }
 
@@ -288,13 +282,7 @@ export const register: Register = on => {
         reason: 'user',
       }))
       return {
-        result: {},
-        content: [
-          {
-            type: 'text',
-            text: `标记已记录（保留 ${(input.keep ?? []).length} 轮，排除 ${(input.drop ?? []).length} 轮），本轮结束后执行压缩。`,
-          },
-        ],
+        result: `标记已记录（保留 ${(input.keep ?? []).length} 轮，排除 ${(input.drop ?? []).length} 轮），本轮结束后执行压缩。`,
       }
     }
 
@@ -309,7 +297,7 @@ export const register: Register = on => {
       rows.length === 0 ? '除热层外没有可整理的轮次。' : '可整理的轮次：',
       ...rows.map(r => `${r.index}. [${r.age}轮前·${r.bucket}·约${k(r.tokens)}] ${r.preview}`),
     ].join('\n')
-    return { result: {}, content: [{ type: 'text', text: body }] }
+    return { result: body }
   }).catch(() => ({ deny: 'yunhai: 工具内部错误' }))
 
   // ---- 侧边栏：只展示 ---------------------------------------------

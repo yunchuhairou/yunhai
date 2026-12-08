@@ -104,3 +104,11 @@ test('摘要说明写出了三层各自的要求', () => {
   expect(text).toContain('温层')
   expect(text).toContain('重点保留接口签名')
 })
+
+test('工具调用返回字符串，不是对象', async ($) => {
+  const r = await $.tool.call({ tool: 'mcp__yunhai__context_tender', action: 'tune', soft: 250_000 })
+
+  expect(r.deny).toBeUndefined()
+  expect(typeof r.result).toBe('string')
+  expect(String(r.result)).toContain('250K')
+})
