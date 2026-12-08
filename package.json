@@ -1,0 +1,14 @@
+{
+  "name": "yunhai-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Yunhai — self-managing context layering, in a Claude Code build and a model-agnostic MCP/CLI build.",
+  "type": "module",
+  "scripts": {
+    "sync": "node tools/sync-core.mjs",
+    "check": "node tools/sync-core.mjs --check",
+    "test": "node --test yunhai-universal/test/core.test.mjs",
+    "test:plugin": "claude plugin test ./yunhai",
+    "test:all": "npm run check && npm run test && npm run test:plugin"
+  }
+}

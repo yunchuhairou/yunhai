@@ -1,0 +1,34 @@
+{
+  "name": "yunhai",
+  "version": "0.1.0",
+  "description": "Self-managing context layering for any LLM: hot / warm / cold tiers, decided locally, no extra model tokens.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "yunhai": "./bin/yunhai.mjs",
+    "yunhai-mcp": "./bin/yunhai-mcp.mjs"
+  },
+  "exports": {
+    ".": "./src/tender-core.mjs",
+    "./core": "./src/tender-core.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "keywords": [
+    "mcp",
+    "context",
+    "compaction",
+    "llm",
+    "agent",
+    "context-window"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}

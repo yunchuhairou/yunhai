@@ -1,0 +1,16 @@
+{
+  "name": "yunhai",
+  "version": "0.1.0",
+  "description": "Cloud sea — self-managing context layering: hot / warm / cold tiers, threshold triggers, live side panel.",
+  "author": {
+    "name": "Yunhai contributors"
+  },
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "keywords": [
+    "context",
+    "compaction",
+    "context-window",
+    "memory"
+  ]
+}

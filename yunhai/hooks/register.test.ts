@@ -1,0 +1,106 @@
+import { expect, test } from 'claude-code/testing'
+
+import { DEFAULTS, instructionsFor, makePlan } from './tender-core.js'
+
+const measure = (tokens: number) => ({
+  context: { tokens, window: 1_000_000, percent: Math.round(tokens / 10_000) },
+  rateLimits: [],
+  changed: ['context'] as const,
+})
+
+test('软阈值只提示，不动手', async ($, on) => {
+  const status: string[] = []
+  const compactions: unknown[] = []
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  on('ui.status', (_, e) => {
+    status.push(String(e.text))
+    return { value: undefined }
+  })
+  on('session.compact', (_, e) => {
+    compactions.push(e.instructions)
+    return { messages: e.messages ?? [], tokensBefore: 1, tokensAfter: 1 }
+  })
+
+  await $.session.measure({ ...measure(312_000), changed: ['context'] })
+
+  expect(status.join('\n')).toContain('312K')
+  expect(status.join('\n')).toContain('soft')
+  expect(compactions.length).toBe(0)
+})
+
+test('低于软阈值时完全静止', async ($, on) => {
+  const compactions: unknown[] = []
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  on('ui.status', () => ({ value: undefined }))
+  on('session.compact', (_, e) => {
+    compactions.push(e.instructions)
+    return { messages: e.messages ?? [], tokensBefore: 1, tokensAfter: 1 }
+  })
+
+  await $.session.measure({ ...measure(120_000), changed: ['context'] })
+  expect(compactions.length).toBe(0)
+})
+
+test('硬阈值一定处理', async ($, on) => {
+  let calls = 0
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  on('ui.status', () => ({ value: undefined }))
+  on('session.compact', (_, e) => {
+    calls += 1
+    return {
+      messages: e.messages?.length ? e.messages : [{ role: 'user', text: 'x', toolUses: [] }],
+      tokensBefore: 1,
+      tokensAfter: 1,
+    }
+  })
+
+  await $.session.measure({ ...measure(405_000), changed: ['context'] })
+
+  expect(calls).toBe(1)
+})
+
+test('分层：最近两轮是热，老的纯工具轮会被排除', () => {
+  const big = 'x'.repeat(20_000)
+  const messages = [
+    { role: 'user' as const, text: '老任务一', toolUses: [] },
+    { role: 'assistant' as const, text: '', toolUses: [{ id: 'a', name: 'Bash', result: big }] },
+    { role: 'assistant' as const, text: '', toolUses: [{ id: 'b', name: 'Read', result: big }] },
+    { role: 'user' as const, text: '老任务二', toolUses: [] },
+    { role: 'assistant' as const, text: '结论：用方案 B。', toolUses: [] },
+    { role: 'user' as const, text: '继续', toolUses: [] },
+    { role: 'assistant' as const, text: '好的。', toolUses: [] },
+  ]
+
+  const plan = makePlan(messages, { ...DEFAULTS, coldAfter: 2 }, {})
+
+  expect(plan.groups.length).toBe(3)
+  expect(plan.hot.length).toBe(2)
+  expect(plan.cold.length).toBe(1)
+  expect([...plan.drop].sort((a, b) => a - b)).toEqual([0, 1, 2])
+})
+
+test('标记优先于默认规则', () => {
+  const messages = [
+    { role: 'user' as const, text: '必须保留的决定', toolUses: [] },
+    { role: 'assistant' as const, text: '记录下来了。', toolUses: [] },
+  ]
+  const plan = makePlan(messages, DEFAULTS, {})
+  const key = plan.groups[0]!.key
+  const marked = makePlan(messages, { ...DEFAULTS, coldAfter: 0 }, { [key]: 'hot' })
+
+  expect(marked.hot.length).toBe(1)
+  expect(marked.drop.size).toBe(0)
+})
+
+test('摘要说明写出了三层各自的要求', () => {
+  const messages = [
+    { role: 'user' as const, text: '第一轮', toolUses: [] },
+    { role: 'assistant' as const, text: '嗯', toolUses: [] },
+    { role: 'user' as const, text: '第二轮', toolUses: [] },
+    { role: 'assistant' as const, text: '好', toolUses: [] },
+  ]
+  const text = instructionsFor(makePlan(messages, DEFAULTS, {}), '重点保留接口签名')
+  expect(text).toContain('热层')
+  expect(text).toContain('温层')
+  expect(text).toContain('重点保留接口签名')
+})

@@ -1,0 +1,13 @@
+{
+  "name": "yunhai",
+  "owner": {
+    "name": "Yunhai contributors"
+  },
+  "plugins": [
+    {
+      "name": "yunhai",
+      "source": "./yunhai",
+      "description": "Cloud sea — hot / warm / cold context tiers, threshold triggers, live side panel."
+    }
+  ]
+}
