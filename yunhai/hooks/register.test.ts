@@ -147,6 +147,24 @@ test('摘要说明写出了三层各自的要求', () => {
   expect(text).toContain('重点保留接口签名')
 })
 
+test('分层只看压缩后真正发出去的消息', async ($, on) => {
+  const old = { role: 'user', text: '压缩前的旧行', toolUses: [] }
+  on('session.messages', (_, e) =>
+    e.as === 'api'
+      ? {
+          value: [
+            { role: 'user', content: [{ type: 'text', text: '摘要' }] },
+            { role: 'assistant', content: [{ type: 'text', text: '好' }] },
+          ],
+        }
+      : { value: [old, old, old] as any },
+  )
+
+  const r = await $.tool.call({ tool: 'mcp__yunhai__context_tender', action: 'status' })
+
+  expect(String(r.result)).toContain('共 2 条消息、1 轮')
+})
+
 test('工具调用返回字符串，不是对象', async ($) => {
   const r = await $.tool.call({ tool: 'mcp__yunhai__context_tender', action: 'tune', soft: 250_000 })
 

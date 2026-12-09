@@ -155,6 +155,27 @@ test('report states the zone and the tier totals', () => {
   assert.match(out.text, /35%/)
 })
 
+test('a Claude Code transcript is read from its last compaction on, preserved rows after the summary', () => {
+  const row = (uuid, role, content) => JSON.stringify({ type: role, uuid, message: { role, content } })
+  const raw = [
+    row('a', 'user', '压缩前的旧任务'),
+    row('b', 'assistant', '旧回答'),
+    row('k', 'user', '保留下来的那句'),
+    JSON.stringify({
+      type: 'system',
+      subtype: 'compact_boundary',
+      compactMetadata: { preservedMessages: { anchorUuid: 's', uuids: ['k'] } },
+    }),
+    row('s', 'user', '摘要'),
+    row('n', 'user', '压缩后的新问题'),
+  ].join('\n')
+
+  assert.deepEqual(
+    parseTranscript(raw).map(m => m.text),
+    ['摘要', '保留下来的那句', '压缩后的新问题'],
+  )
+})
+
 test('parseTranscript tolerates empty input', () => {
   assert.deepEqual(parseTranscript(''), [])
   assert.deepEqual(parseTranscript(null), [])

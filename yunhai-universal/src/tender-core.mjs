@@ -335,7 +335,31 @@ export function parseTranscript(raw) {
       /* 忽略坏行 */
     }
   }
-  return rows.map(normalizeMessage).filter(Boolean)
+  return sinceLastCompaction(rows).map(normalizeMessage).filter(Boolean)
+}
+
+/**
+ * Claude Code 的记录在每次压缩后追加，旧内容仍留在文件里。
+ * 只取最后一条 compact_boundary 之后的行，再把压缩时保留下来的消息接回锚点（摘要）之后。
+ */
+export function sinceLastCompaction(rows) {
+  let at = -1
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const r = rows[i]
+    if (r && r.type === 'system' && r.subtype === 'compact_boundary') {
+      at = i
+      break
+    }
+  }
+  if (at < 0) return rows
+  const after = rows.slice(at + 1)
+  const kept = rows[at].compactMetadata?.preservedMessages
+  const ids = new Set(Array.isArray(kept?.uuids) ? kept.uuids : [])
+  if (ids.size === 0) return after
+  const preserved = rows.slice(0, at).filter(r => r && ids.has(r.uuid))
+  const anchor = after.findIndex(r => r && r.uuid === kept.anchorUuid)
+  const cut = anchor < 0 ? 0 : anchor + 1
+  return [...after.slice(0, cut), ...preserved, ...after.slice(cut)]
 }
 
 /** 把一份记录汇总成给人看的状态报告。 */

@@ -66,6 +66,7 @@ export function triageRows(
 ): TriageRow[]
 export function formatRows(rows: readonly TriageRow[]): string[]
 export function parseTranscript(raw: string | null | undefined): Msg[]
+export function sinceLastCompaction<T>(rows: readonly T[]): T[]
 export function report(
   messages: readonly Msg[],
   options?: { config?: Partial<Config>; marks?: Record<string, Tier>; tokens?: number; window?: number },

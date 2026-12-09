@@ -6,6 +6,7 @@ import {
   instructionsFor,
   k,
   makePlan,
+  normalizeMessage,
   triageRows,
   zoneOf,
 } from './tender-core.js'
@@ -52,7 +53,10 @@ async function saveConfig($: any, cfg: PluginConfig): Promise<void> {
 }
 
 async function currentPlan($: any, cfg: PluginConfig) {
-  const messages = await $.session.messages()
+  // 默认的行形式会带上压缩前的旧行；api 形式才是下一次请求真正发出去的消息（摘要已替换旧内容）。
+  const raw = await $.session.messages({ as: 'api' })
+  if (!Array.isArray(raw)) throw new Error('messages unavailable')
+  const messages = raw.map(normalizeMessage).filter(Boolean)
   const markMap = (await read($, marks)) as TenderMarks
   return { messages, plan: makePlan(messages as any, cfg, markMap as any) }
 }
