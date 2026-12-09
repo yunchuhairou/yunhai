@@ -14,10 +14,12 @@ The native build. It talks to Claude Code's own hooks, so it sees the real conte
 | Context | Behaviour |
 | --- | --- |
 | ≥ 300K | status line and panel light up; nothing happens automatically |
-| ≥ 400K | one layered compaction runs at the next safe point |
+| ≥ 400K | one layered compaction runs when the current turn ends |
 | after any turn > 200K | the model may call `/ctx-now` or the tool |
 
-If a compaction is requested while a turn is running, it is queued and retried at the next measurement instead of failing.
+Compaction always runs at the end of a turn, through the same `/compact` command you would type, so it works in SDK-driven hosts too. If it fails, the request and its note stay queued for the next turn's end.
+
+Some hosts skip a plugin's `session.compact` hook. Cold turns then reach the summarizer anyway, so the instructions name them by their opening words and ask the summarizer to leave them out.
 
 ## How the tiers are decided
 

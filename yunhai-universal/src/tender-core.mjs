@@ -258,6 +258,15 @@ export function zoneOf(tokens, config = {}) {
 /* ---------------------------------------------------------------- 输出 */
 
 /** 交给摘要模型的三层说明。这是整个插件唯一新增的模型开销。 */
+// The summarizer may still see cold turns (a host can skip the hook that removes them), so name them.
+function coldOpenings(cold, limit = 12, width = 30) {
+  const heads = cold
+    .slice(0, limit)
+    .map(g => g.text.replace(/\s+/g, ' ').trim().slice(0, width))
+    .filter(Boolean)
+  return heads.length === 0 ? '' : `这几轮的开头是：${heads.map(h => `「${h}」`).join('')}`
+}
+
 export function instructionsFor(plan, extra) {
   const lines = [
     '本次压缩由云海（yunhai）分三层执行。',
@@ -265,7 +274,8 @@ export function instructionsFor(plan, extra) {
     `温层（${plan.warm.length} 轮，约 ${plan.warmTokens} tokens）：压缩成要点，只保留决策、结果和仍未完成的事项。`,
     plan.cold.length === 0
       ? null
-      : `冷层：已从输入中剔除 ${plan.cold.length} 轮工具过程与试错（约 ${plan.coldTokens} tokens），不要在摘要里提及或复原。`,
+      : `冷层（${plan.cold.length} 轮，约 ${plan.coldTokens} tokens）：工具过程与试错，不要写进摘要，也不要复原。` +
+        coldOpenings(plan.cold),
     '摘要结构：目标与当前状态 / 已确认的决策与约束 / 未完成事项 / 关键文件与命令 / 用户明确的偏好与否决。',
     extra ? `补充要求：${extra}` : null,
   ]

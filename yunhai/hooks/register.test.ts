@@ -41,22 +41,64 @@ test('低于软阈值时完全静止', async ($, on) => {
   expect(compactions.length).toBe(0)
 })
 
-test('硬阈值一定处理', async ($, on) => {
-  let calls = 0
+const turnEnd = { answer: '', durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' } as const
+
+const usageAt = (tokens: number) =>
+  ({
+    value: { startedAt: 0, context: { tokens, window: 1_000_000, percent: Math.round(tokens / 10_000) }, rateLimits: [] },
+  }) as any
+
+test('硬阈值在一轮结束时用 /compact 处理，测量时不动手', async ($, on) => {
+  const compacts: string[] = []
   on('session.measure', (_, e) => ({ changed: e.changed }))
   on('ui.status', () => ({ value: undefined }))
-  on('session.compact', (_, e) => {
-    calls += 1
-    return {
-      messages: e.messages?.length ? e.messages : [{ role: 'user', text: 'x', toolUses: [] }],
-      tokensBefore: 1,
-      tokensAfter: 1,
-    }
+  on('session.usage', () => usageAt(405_000))
+  on('turn.complete', () => ({ text: '' }))
+  on('command.run', (_, e) => {
+    if (e.command === 'compact') compacts.push(String(e.args ?? ''))
+    return { text: '' }
   })
 
   await $.session.measure({ ...measure(405_000), changed: ['context'] })
+  expect(compacts.length).toBe(0)
 
-  expect(calls).toBe(1)
+  await $.turn.complete(turnEnd)
+  expect(compacts.length).toBe(1)
+})
+
+test('软阈值且没人要求时，轮末也不动手', async ($, on) => {
+  const compacts: string[] = []
+  on('session.usage', () => usageAt(320_000))
+  on('turn.complete', () => ({ text: '' }))
+  on('command.run', (_, e) => {
+    if (e.command === 'compact') compacts.push(String(e.args ?? ''))
+    return { text: '' }
+  })
+
+  await $.turn.complete(turnEnd)
+  expect(compacts.length).toBe(0)
+})
+
+test('压缩失败后留到下一轮，补充要求不丢', async ($, on) => {
+  const compacts: string[] = []
+  let fail = true
+  on('session.usage', () => usageAt(320_000))
+  on('turn.complete', () => ({ text: '' }))
+  on('command.run', (_, e) => {
+    if (e.command !== 'compact') return { text: '' }
+    if (fail) throw new Error('busy')
+    compacts.push(String(e.args ?? ''))
+    return { text: '' }
+  })
+
+  await $.command.run({ command: 'ctx-now', args: '保留接口签名' })
+  await $.turn.complete(turnEnd)
+  expect(compacts.length).toBe(0)
+
+  fail = false
+  await $.turn.complete(turnEnd)
+  expect(compacts.length).toBe(1)
+  expect(compacts[0]).toContain('保留接口签名')
 })
 
 test('分层：最近两轮是热，老的纯工具轮会被排除', () => {

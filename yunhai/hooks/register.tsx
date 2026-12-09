@@ -179,35 +179,68 @@ export const register: Register = on => {
         : `ctx ${k(tokens)} ${percent}% · 热 ${k(hotTokens)} 温 ${k(warmTokens)} 冷 ${k(coldTokens)} · ${zone}`,
     )
 
-    // 显式请求（用户 / 模型）不受 auto 开关限制；hard 阈值才受。
-    const pend = await read($, pending)
-    const should = !sweeping && tokens > 0 && (pend !== null || (cfg.auto && zone === 'hard'))
-    if (should) {
-      sweeping = true
-      try {
-        await update($, pending, () => null)
-        const why = pend ? pend.reason : 'hard'
-        const result = await $.session.compact({ instructions: pend?.instructions })
-        const base = (await read($, snapshot)) ?? nextSnap
-        await update($, snapshot, () => ({
-          ...base,
-          sweeps: base.sweeps + 1,
-          lastAction: why === 'user' ? '按请求整理' : '到达硬阈值，自动整理',
-          lastActionAt: Date.now(),
-          droppedTokens: base.droppedTokens + coldTokens,
-        }))
-        if ('skip' in result && result.skip) {
-          await update($, pending, () => ({ at: 0, reason: why, instructions: pend?.instructions }))
-        }
-      } catch {
-        // 轮次中不能压缩：留到下一次测量
-        await update($, pending, () => ({ at: 0, reason: pend?.reason ?? 'retry' }))
-      } finally {
-        sweeping = false
-      }
-    }
-
     return next(e)
+  })
+
+  // ---- 轮末：唯一动手的地方 ------------------------------------------
+  // 测量大多发生在轮次中间，那时不能压缩；SDK 会话里 $.session.compact 也会被拒，
+  // 所以在一轮结束时走 /compact 命令，和手动输入 /compact 是同一条路。
+
+  on('turn.complete', async ($, e, next) => {
+    const result = await next(e)
+    if (e.agentId !== undefined || e.isAborted || sweeping) return result
+
+    const cfg = await loadConfig($)
+    const pend = await read($, pending)
+    let tokens = 0
+    try {
+      tokens = (await $.session.usage()).context.tokens ?? 0
+    } catch {
+      return result
+    }
+    // 显式请求（用户 / 模型）不受 auto 开关限制；hard 阈值才受。
+    if (tokens === 0 || (pend === null && !(cfg.auto && zoneOf(tokens, cfg) === 'hard'))) return result
+
+    sweeping = true
+    try {
+      let args = pend?.instructions ?? ''
+      try {
+        const { plan } = await currentPlan($, cfg)
+        args = instructionsFor(plan, pend?.instructions)
+      } catch {
+        // 读不到消息就只交补充要求
+      }
+      await update($, pending, () => null)
+      await $.command.run({ command: 'compact', args })
+      let after = tokens
+      try {
+        after = (await $.session.usage()).context.tokens ?? tokens
+      } catch {
+        // 量不到就按没变算
+      }
+      const why = pend ? pend.reason : 'hard'
+      await update($, snapshot, prev =>
+        prev
+          ? {
+              ...prev,
+              sweeps: prev.sweeps + 1,
+              lastAction: why === 'user' ? '按请求整理' : '到达硬阈值，自动整理',
+              lastActionAt: Date.now(),
+              droppedTokens: prev.droppedTokens + Math.max(0, tokens - after),
+            }
+          : prev,
+      )
+    } catch {
+      // 没压成：原样留到下一轮结束，补充要求一起留着
+      await update($, pending, () => ({
+        at: 0,
+        reason: pend?.reason ?? 'retry',
+        instructions: pend?.instructions,
+      }))
+    } finally {
+      sweeping = false
+    }
+    return result
   })
 
   // ---- 压缩：唯一的判别入口，零额外模型调用 --------------------------
