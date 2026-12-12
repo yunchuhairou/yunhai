@@ -272,7 +272,45 @@ function coldOpenings(cold, limit = 12, width = 30) {
   return heads.length === 0 ? '' : `这几轮的开头是：${heads.map(h => `「${h}」`).join('')}`
 }
 
-export function instructionsFor(plan, extra) {
+/* ---------------------------------------------------------------- 钉层 */
+
+/**
+ * 钉层与热温冷平行：一张纸条记一件「后面会用、中间用不上」的事，指向一份备忘录。
+ * 纸条不参与压缩，每次压缩都原样抄进摘要；平时只在触发词出现时才递出来。
+ */
+export const PIN_LIMITS = Object.freeze({ count: 12, note: 120, triggers: 8 })
+
+export function makePin(input, id, now = 0) {
+  const note = String(input?.note ?? '').replace(/\s+/g, ' ').trim()
+  if (!note) throw new Error('纸条内容不能为空')
+  if ([...note].length > PIN_LIMITS.note) throw new Error(`纸条最多 ${PIN_LIMITS.note} 字，细节写进备忘录`)
+  const triggers = [...new Set((input?.triggers ?? []).map(t => String(t).trim()).filter(Boolean))]
+  if (triggers.length === 0) throw new Error('至少给一个触发词')
+  if (triggers.length > PIN_LIMITS.triggers) throw new Error(`触发词最多 ${PIN_LIMITS.triggers} 个`)
+  const memo = typeof input?.memo === 'string' && input.memo.trim() ? input.memo.trim() : undefined
+  return { id, note, triggers, memo, at: now }
+}
+
+export function matchPins(pins, text) {
+  const s = String(text ?? '').toLowerCase()
+  if (!s) return []
+  return pins.filter(p => p.triggers.some(t => s.includes(t.toLowerCase())))
+}
+
+export function pinLines(pins) {
+  return pins.map(p => `${p.id}. ${p.note}${p.memo ? `（备忘录：${p.memo}）` : ''}`)
+}
+
+/**
+ * 交给摘要模型的说明。
+ * replace 时整段由调用方（模型自己）写，云海只在后面补上钉层，保证纸条不丢。
+ */
+export function instructionsFor(plan, extra, { pins = [], replace = false } = {}) {
+  const pinBlock =
+    pins.length === 0
+      ? null
+      : `钉层（${pins.length} 条纸条，逐字抄进摘要，不要改写、合并或省略）：\n${pinLines(pins).join('\n')}`
+  if (replace && extra) return [extra, pinBlock].filter(Boolean).join('\n')
   const lines = [
     '本次压缩由云海（yunhai）分三层执行。',
     `热层（最近 ${plan.hot.length} 轮，约 ${plan.hotTokens} tokens）：原样保留用户指令、结论、文件路径、命令与错误原文，不要改写或省略。`,
@@ -281,6 +319,7 @@ export function instructionsFor(plan, extra) {
       ? null
       : `冷层（${plan.cold.length} 轮，约 ${plan.coldTokens} tokens）：工具过程与试错，不要写进摘要，也不要复原。` +
         coldOpenings(plan.cold),
+    pinBlock,
     '摘要结构：目标与当前状态 / 已确认的决策与约束 / 未完成事项 / 关键文件与命令 / 用户明确的偏好与否决。',
     extra ? `补充要求：${extra}` : null,
   ]

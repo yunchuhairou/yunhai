@@ -59,7 +59,16 @@ export function tokensOf(m: Msg): number
 export function groupsOf(messages: readonly Msg[]): Turn[]
 export function makePlan(messages: readonly Msg[], config?: Partial<Config>, marks?: Record<string, Tier>): Plan
 export function zoneOf(tokens: number, config?: Partial<Config>): Zone
-export function instructionsFor(plan: Plan, extra?: string): string
+export type Pin = { id: string; note: string; triggers: string[]; memo?: string; at: number }
+export const PIN_LIMITS: Readonly<{ count: number; note: number; triggers: number }>
+export function makePin(input: { note?: string; triggers?: readonly string[]; memo?: string }, id: string, now?: number): Pin
+export function matchPins<P extends Pin>(pins: readonly P[], text: string | null | undefined): P[]
+export function pinLines(pins: readonly Pin[]): string[]
+export function instructionsFor(
+  plan: Plan,
+  extra?: string,
+  options?: { pins?: readonly Pin[]; replace?: boolean },
+): string
 export function triageRows(
   plan: Plan,
   options?: { config?: Partial<Config>; limit?: number; preview?: number },

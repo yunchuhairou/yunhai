@@ -7,7 +7,9 @@ import {
   fingerprint,
   groupsOf,
   instructionsFor,
+  makePin,
   makePlan,
+  matchPins,
   normalizeMessage,
   parseTranscript,
   report,
@@ -174,6 +176,25 @@ test('a Claude Code transcript is read from its last compaction on, preserved ro
     parseTranscript(raw).map(m => m.text),
     ['摘要', '保留下来的那句', '压缩后的新问题'],
   )
+})
+
+test('pins: validated, matched by trigger, carried verbatim into compaction instructions', () => {
+  assert.throws(() => makePin({ note: '', triggers: ['a'] }, 'p1'))
+  assert.throws(() => makePin({ note: 'ok', triggers: [] }, 'p1'))
+  const pin = makePin({ note: '结局要回到雪山', triggers: ['结局', 'Ending'], memo: 'm.md' }, 'p1')
+
+  assert.equal(matchPins([pin], '我们来谈谈 ending').length, 1)
+  assert.equal(matchPins([pin], '改一下开头').length, 0)
+
+  const plan = makePlan([turn('user', 'a'), turn('assistant', 'b')], DEFAULTS, {})
+  const layered = instructionsFor(plan, undefined, { pins: [pin] })
+  assert.match(layered, /钉层/)
+  assert.match(layered, /结局要回到雪山（备忘录：m\.md）/)
+
+  const own = instructionsFor(plan, '我自己写的说明', { pins: [pin], replace: true })
+  assert.ok(own.startsWith('我自己写的说明'))
+  assert.doesNotMatch(own, /分三层/)
+  assert.match(own, /结局要回到雪山/)
 })
 
 test('parseTranscript tolerates empty input', () => {
